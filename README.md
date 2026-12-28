@@ -1,1 +1,0 @@
-# vSAN-by-KubeVirt-Portworx
