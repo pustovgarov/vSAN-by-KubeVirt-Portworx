@@ -1,0 +1,68 @@
+# DRAFT ONLY — DO NOT APPLY YET.
+# Based on PX Central output and verified NVMe inventory from 2026-12-20.
+# Re-check the device paths immediately before installation.
+
+kind: StorageCluster
+apiVersion: core.libopenstorage.org/v1
+metadata:
+  name: px-cluster-2af9ff26-553e-4ce6-ba34-bbb082c4fbf5
+  namespace: portworx
+  annotations:
+    portworx.io/install-source: "https://install.portworx.com/3.7?operator=true&mc=false&kbver=1.37.4&ns=portworx&b=true&kvdbtls=true&certmgr=true&dmthin=true&md=%2Fdev%2Fnvme0n3&s=%22%2Fdev%2Fnvme0n1%22&m=bond-lan&d=bond-storage&c=px-cluster-2af9ff26-553e-4ce6-ba34-bbb082c4fbf5&stork=true&csi=true&mon=true&aut=true&tel=true&st=k8s"
+    portworx.io/misc-args: " -T px-storev2 "
+    # Permit Portworx to run on k8s-01, which is the control-plane node.
+    portworx.io/run-on-master: "true"
+    # Avoid collisions with Kubernetes control-plane listeners on k8s-01.
+    portworx.io/pvc-controller-port: "10261"
+    portworx.io/pvc-controller-secure-port: "10262"
+spec:
+  image: docker.io/portworx/oci-monitor:3.7.2
+  imagePullPolicy: Always
+  kvdb:
+    internal: true
+    enableTLS: true
+  # Global fallback is intentionally empty: no automatic disk selection.
+  storage:
+    devices: []
+    useAll: false
+  # Per-node disk assignments from the verified NVMe inventory.
+  nodes:
+    - selector:
+        nodeName: k8s-01
+      storage:
+        devices:
+          - /dev/nvme0n1
+        systemMetadataDevice: /dev/nvme0n3
+    - selector:
+        nodeName: k8s-02
+      storage:
+        devices:
+          - /dev/nvme0n1
+        systemMetadataDevice: /dev/nvme0n2
+    - selector:
+        nodeName: k8s-03
+      storage:
+        devices:
+          - /dev/nvme0n2
+        systemMetadataDevice: /dev/nvme0n3
+  network:
+    dataInterface: bond-storage
+    mgmtInterface: bond-lan
+  secretsProvider: k8s
+  stork:
+    enabled: true
+    args:
+      webhook-controller: "true"
+  autopilot:
+    enabled: true
+  csi:
+    enabled: true
+  monitoring:
+    telemetry:
+      enabled: true
+    prometheus:
+      # Portworx Managed monitoring: deploy the in-cluster Prometheus stack.
+      enabled: true
+      exportMetrics: true
+  certManager:
+    enabled: true

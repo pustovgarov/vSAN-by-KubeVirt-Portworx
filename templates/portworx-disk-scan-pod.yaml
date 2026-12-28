@@ -1,0 +1,77 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: px-disk-scan-__NODE_NAME__
+  namespace: __SCAN_NAMESPACE__
+  labels:
+    app.kubernetes.io/name: px-readonly-disk-scan
+    app.kubernetes.io/component: preflight
+spec:
+  nodeName: __NODE_NAME__
+  restartPolicy: Never
+  activeDeadlineSeconds: 240
+  automountServiceAccountToken: false
+  tolerations:
+    - operator: Exists
+  containers:
+    - name: scanner
+      image: python:3.12-slim
+      imagePullPolicy: IfNotPresent
+      command: ["python3", "/scanner/scan_portworx_node.py"]
+      env:
+        - name: EXPECTED_NODE
+          value: "__NODE_NAME__"
+        - name: PYTHONDONTWRITEBYTECODE
+          value: "1"
+        - name: K8S_NODE_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: spec.nodeName
+      securityContext:
+        runAsUser: 0
+        privileged: true
+        readOnlyRootFilesystem: true
+      resources:
+        requests:
+          cpu: 25m
+          memory: 32Mi
+        limits:
+          cpu: 250m
+          memory: 128Mi
+      volumeMounts:
+        - name: host-root
+          mountPath: /host
+          readOnly: true
+        - name: host-dev
+          mountPath: /host/dev
+          readOnly: true
+        - name: host-proc
+          mountPath: /host/proc
+          readOnly: true
+        - name: host-sys
+          mountPath: /host/sys
+          readOnly: true
+        - name: scanner
+          mountPath: /scanner
+          readOnly: true
+  volumes:
+    - name: host-root
+      hostPath:
+        path: /
+        type: Directory
+    - name: host-dev
+      hostPath:
+        path: /dev
+        type: Directory
+    - name: host-proc
+      hostPath:
+        path: /proc
+        type: Directory
+    - name: host-sys
+      hostPath:
+        path: /sys
+        type: Directory
+    - name: scanner
+      configMap:
+        name: px-disk-scan-script
+        defaultMode: 0444
