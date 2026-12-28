@@ -1,16 +1,22 @@
 # Klever Kubernetes Lab — Three-Node Redeployment Toolkit
 
-A staged, console-driven toolkit for rebuilding a three-node Kubernetes lab on clean Ubuntu Server virtual machines running under VMware Workstation. The lab combines Kubernetes, Calico, Portworx Enterprise, KubeVirt, CDI, and Headlamp.
+A staged, console-driven toolkit for rebuilding a three-node Kubernetes lab on clean Ubuntu Server virtual machines running under VMware Workstation. The lab combines Kubernetes, Calico, Portworx Enterprise, KubeVirt, CDI, and Headlamp to create an open-source virtualization sandbox: a working environment in which virtual machines can be provisioned and managed through Kubernetes, while their persistent disks are backed by distributed, highly available storage.
+Toolkit release: v1.6 (2026-12-27).
 
-> **Toolkit release:** v1.6 (2026-12-27).
->
-> **Project scope:** This repository is designed for the documented Klever lab topology. It is not a generic Kubernetes installer and has not been presented as a production deployment framework. Review the configuration and the detailed runbook before using it in a different environment.
+Project scope: This repository is designed for the documented Klever lab topology. It is not a generic Kubernetes installer and has not been presented as a production deployment framework. Review the configuration and the detailed runbook before using it in a different environment.
 
-## Overview
+Overview
+The goal of this lab is to give the team a practical sandbox for building and operating a virtualized platform using an open-source, Kubernetes-based stack. Kubernetes acts as the infrastructure control plane, and KubeVirt adds virtual machines as first-class Kubernetes workloads. This means that VMs can be created, started, stopped, inspected, and managed using Kubernetes resources and tooling rather than relying on a conventional hypervisor management stack alone.
+
+Portworx Enterprise provides the persistent storage layer. Instead of keeping VM disks tied to an individual hypervisor host, the lab uses distributed storage across the three nodes, with volume replication and storage services managed by Portworx. This gives virtual machines persistent disks backed by a resilient storage platform and lets the team explore how compute virtualization and shared storage work together.
+
+At a conceptual level, the result is similar to the combination of VMware vSphere and vSAN: one layer runs and manages virtual machines, while another supplies shared, resilient storage for their disks. It is important to be precise, however: this project is not a feature-for-feature replacement for VMware, nor does it reproduce the same architecture or management experience. It is a hands-on way to evaluate an alternative built from Kubernetes, KubeVirt, and Portworx, and to understand the operational model behind it.
+
+The sandbox is intended to help the team learn and validate practical workflows: deploying and managing VMs, connecting them to Kubernetes networking, attaching persistent storage, observing storage and workload health, and exploring maintenance and recovery procedures in a controlled three-node environment. The main value is not simply running Kubernetes or containers; it is demonstrating how Kubernetes can also serve as the management platform for a virtualized infrastructure.
 
 The toolkit automates the repeatable parts of preparing the operating system and deploying the platform, while retaining explicit checkpoints between major stages. Portworx disk discovery is performed live on all three nodes and is followed by two separate confirmations before the StorageCluster is applied.
 
-The scripts are intentionally **not** a single unattended bootstrap. Network configuration, storage layout, and destructive provisioning decisions must be reviewed before proceeding.
+The scripts are intentionally not a single unattended bootstrap. Network configuration, storage layout, and destructive provisioning decisions must be reviewed before proceeding.
 
 ## Lab architecture
 
