@@ -8,15 +8,13 @@
 
 > **Версія комплекту:** v1.7 (2026-12-30).
 >
-> **Межі проєкту:** репозиторій призначений для описаної топології Klever Lab. Це не універсальний інсталятор Kubernetes і не готовий production deployment framework. Перед використанням в іншому середовищі перевірте конфігурацію та детальний runbook.
+> **Межі проєкту:** репозиторій описує тривузлову Klever Lab і консольний набір для її розгортання. Архітектуру можна адаптувати до сумісних фізичних серверів.
 
 ## Документація
 
-- [English README](README.md)
-- [Англійський Runbook v1.10 (DOCX)](docs/runbook/Klever_Kubernetes_KubeVirt_Portworx_Headlamp_Runbook_EN_v1.10.docx)
-- [Український Runbook v1.10 (DOCX)](docs/runbook/Klever_Kubernetes_KubeVirt_Portworx_Headlamp_Runbook_UK_v1.10.docx)
-- [Release Notes v1.7](docs/RELEASE_NOTES_v1.7.md)
-- [Структура GitHub-репозиторію](README_GITHUB_STRUCTURE.md)
+- [Український Runbook (DOCX)](docs/runbook/Klever_Kubernetes_KubeVirt_Portworx_Headlamp_Runbook_UK.docx)
+- [Нотатки релізу v1.7](docs/RELEASE_NOTES_v1.7.md)
+- [Структура репозиторію](README_GITHUB_STRUCTURE.md)
 - [Інструкція синхронізації з GitHub](GITHUB_SYNC_UK.md)
 
 ## Огляд
@@ -33,7 +31,7 @@ Kubernetes виступає інфраструктурним control plane, а *
 
 Лабораторія призначена для вивчення та перевірки практичних сценаріїв: розгортання й керування ВМ через Kubernetes та GUI Headlamp, підключення до мереж Kubernetes, приєднання постійного сховища, моніторингу стану storage і workloads, а також процедур обслуговування та відновлення у контрольованому тривузловому середовищі. Головна цінність проєкту — не просто запуск Kubernetes або контейнерів, а демонстрація того, як Kubernetes може бути платформою керування повноцінною віртуалізованою інфраструктурою.
 
-Набір скриптів автоматизує повторювані операції підготовки ОС і розгортання платформи, але зберігає явні контрольні точки між основними етапами. Виявлення дисків Portworx виконується в реальному часі на всіх трьох вузлах; перед застосуванням StorageCluster передбачено два окремі підтвердження.
+Набір скриптів автоматизує типові операції підготовки ОС і розгортання платформи. Кожен етап запускається окремими командами з перевіркою результату; виявлення дисків Portworx виконується на всіх трьох вузлах і потребує двох підтверджень перед застосуванням StorageCluster.
 
 Скрипти навмисно **не є одним unattended bootstrap-сценарієм**. Перед продовженням необхідно перевірити мережеву конфігурацію, розкладку сховища та всі операції, які можуть ініціалізувати або змінити диски.
 
@@ -55,15 +53,11 @@ Kubernetes виступає інфраструктурним control plane, а *
 - Service CIDR: `10.96.0.0/12`.
 - DNS domain Kubernetes: `cluster.local`.
 
-### Мережі для віртуальних машин — контрольна точка 30.12.2026
+### Мережі віртуальних машин
 
-Для додаткових VM-мереж встановлено Multus Thick `v4.3.1` і Kube-OVN `v1.16.15` у режимі secondary CNI. Calico залишається primary CNI для Pod-мережі `172.20.0.0/16`. Kube-OVN керує OVS усередині своїх вузлових Pods; на кожному вузлі створено `br-int`, OVS version `3.5.5`. Geneve використовує `bond-cluster` (`10.1.0.11–13`), а OVN Central з трьома репліками спілкується через management IP `10.0.0.11–13`.
+Calico залишається основним CNI. Multus Thick `v4.3.1` забезпечує додаткові мережеві підключення, а Kube-OVN `v1.16.15` реалізує логічні мережі в режимі secondary CNI. Kube-OVN керує OVS `3.5.5` та інтеграційним мостом `br-int` на всіх трьох вузлах. Для Geneve-транспорту використовується `bond-cluster` (`10.1.0.11–13`); OVN Central взаємодіє через management network (`10.0.0.11–13`).
 
-Перша мережева сутність: `vpc-vm-net-01` → Subnet `vm-net-01` (`10.20.10.0/24`, gateway `10.20.10.1`, `private: true`, `natOutgoing: false`) → NAD `default/vm-net-01`. Адреси `10.20.10.1–10.20.10.10` виключені з автоматичного призначення. Між двома тимчасовими Pods на `k8s-01` і `k8s-03` перевірено додатковий інтерфейс `net1`: адреси `10.20.10.13` і `10.20.10.12`, ICMP у двох напрямках — 5/5 пакетів без втрат. Видалення тестових Pods у цьому контрольному знімку не підтверджене. Перед наступним етапом перевірте `kubectl get pods -n default | grep vm-net-test`; якщо вони залишилися, виконайте з каталогу `klever-k8s-redeploy/` команду `./04-kube-ovn-networking.sh cleanup-test-pods`. VPC, Subnet і NAD залишаються.
-
-У Headlamp KubeVirt Plugin NAD `vm-net-01` відображається в діалозі створення VM як Network Attachment із Bridge binding. Це підтверджує видимість мережі в GUI; VM із цим підключенням ще не створена й не перевірена запуском. Додаткові мережі `vm-net-02/03`, VLAN trunk, зовнішній OVS uplink, маршрутизація через OpenWrt, NAT та доступ гостьових ВМ до Інтернету поки не реалізовані.
-
-Мережеві адаптери VMware підключені до окремих мереж VMnet. Скрипти перевіряють наявність очікуваних Linux bond-інтерфейсів та IP-адрес, але **не створюють і не змінюють конфігурацію Netplan**. Відповідність віртуальних адаптерів VMware фізичним Linux NIC потрібно визначити за MAC-адресами, а Netplan налаштувати вручну на кожній ВМ.
+Перша ізольована VM-мережа складається з VPC `vpc-vm-net-01`, Subnet `vm-net-01` (`10.20.10.0/24`, gateway `10.20.10.1`) і NAD `default/vm-net-01`. Підмережа приватна, вихідний NAT вимкнений, адреси `10.20.10.1–10.20.10.10` виключені з динамічного призначення. Headlamp KubeVirt plugin показує цей NAD як Network Attachment із Bridge binding.
 
 ### Віртуальні машини та диски
 
@@ -147,7 +141,7 @@ klever-k8s-redeploy/
 
 ### Розгортання Kubernetes і платформи
 
-Скрипт control-plane виконує етапи кластера окремими командами: ініціалізація Kubernetes, встановлення Calico, планування й встановлення Portworx, KubeVirt, CDI та Headlamp. Скрипти worker-вузлів готують два worker-вузли та приєднують їх до кластера.
+Скрипт control-plane виконує етапи кластера окремими командами: ініціалізація Kubernetes, встановлення Calico, планування й встановлення Portworx, KubeVirt, CDI та Headlamp. Скрипти worker-вузлів готують два worker-вузли та приєднують їх до кластера. Скрипт `04-kube-ovn-networking.sh` виконує сьомий етап основного алгоритму: встановлює Multus, розгортає Kube-OVN з керованим OVS і створює приватну мережу `vm-net-01`.
 
 ### Виявлення дисків Portworx і захист від помилкового provisioning
 
@@ -312,6 +306,28 @@ sudo ./01-k8s-01-control-plane.sh headlamp
 
 Етап Headlamp запросить пароль `vmadmin`, якщо доступний bcrypt-хеш ще не існує. Скрипт не відображає пароль у відкритому вигляді.
 
+### 7. Встановлення Multus, Kube-OVN та OVS
+
+Після завершення етапів 1–6 і переходу всіх трьох вузлів у стан `Ready` виконайте цей етап на `k8s-01` від звичайного користувача Kubernetes (наприклад, `tron`), не через `sudo`.
+
+```bash
+cd ~/klever-k8s-redeploy
+./04-kube-ovn-networking.sh preflight
+./04-kube-ovn-networking.sh multus
+./04-kube-ovn-networking.sh kube-ovn
+./04-kube-ovn-networking.sh vm-net-01
+./04-kube-ovn-networking.sh verify
+```
+
+Multus Thick `v4.3.1` забезпечує підключення додаткових мереж; Calico залишається основним CNI. Kube-OVN `v1.16.15` встановлюється в режимі secondary CNI та розгортає й адмініструє OVS `3.5.5` через DaemonSet `ovs-ovn`. Для міжвузлового Geneve-транспорту використовується `bond-cluster` (`10.1.0.0/24`). Остання команда створює приватні VPC/Subnet і NAD `default/vm-net-01` (`10.20.10.0/24`, gateway `10.20.10.1`, без вихідного NAT).
+
+Необов’язковий міжвузловий smoke test та очищення:
+
+```bash
+./04-kube-ovn-networking.sh test-pods
+./04-kube-ovn-networking.sh cleanup-test-pods
+```
+
 ## Перевірка стану
 
 Скрипт control-plane надає read-only зведення:
@@ -382,18 +398,7 @@ kubectl uncordon k8s-01 k8s-02 k8s-03
 
 Не використовуйте цю процедуру повного вимкнення кластера для обслуговування окремого вузла. Для операції з одним вузлом потрібен окремий план з урахуванням Portworx.
 
-## Перевірка мережевого етапу
 
-```bash
-kubectl get nodes -o wide
-kubectl get pods -n kube-system -o wide | grep -E 'kube-multus|kube-ovn|ovn-central|ovs-ovn'
-kubectl get vpcs
-kubectl get subnets
-kubectl get network-attachment-definitions -n default
-kubectl get subnet vm-net-01 -o jsonpath='Private: {.spec.private} Ready: {.status.conditions[?(@.type=="Ready")].status}\n'
-```
-
-Очікувана мережа `vm-net-01`: `10.20.10.0/24`, gateway `10.20.10.1`, `private=true`, `natOutgoing=false`, `Ready=True`. На кожному вузлі OVS `br-int` має Geneve ports до двох інших вузлів, `ovn-encap-ip` має відповідати `bond-cluster` IP.
 
 ## Операційні примітки та безпека
 
@@ -403,9 +408,8 @@ kubectl get subnet vm-net-01 -o jsonpath='Private: {.spec.private} Ready: {.stat
 - Не використовуйте `useAll: true`, `forceUseDisks: true` або широкі selectors дисків для цієї лабораторної конфігурації.
 - Не запускайте `kubeadm reset`, не видаляйте StorageCluster і не очищайте/перерозбивайте диски як швидкий спосіб усунення несправностей. Такі дії можуть знищити дані кластера або сховища.
 - StorageClass Portworx для PVC може використовувати `reclaimPolicy: Delete`; видалення PVC може призвести до видалення відповідного Portworx volume. Перед видаленням claims перевіряйте StorageClass і життєвий цикл volume.
-- Розгортання Prometheus у цій лабораторії може використовувати `emptyDir` для time-series даних. Пересоздання Pod-а або видалення його `emptyDir` призведе до втрати локальної історії метрик. Якщо історію моніторингу потрібно зберігати, використовуйте persistent storage.
 - Збережіть локальний bcrypt-файл Headlamp і Kubernetes Secret, якщо потрібно залишити поточні credentials `vmadmin`. Для зміни пароля використовуйте команду `headlamp-password`.
-- Основні скрипти `01`–`03` не налаштовують Netplan і не створюють гостьові ВМ. Multus/Kube-OVN тепер доступні як окремий мережевий етап через `04-kube-ovn-networking.sh`; він не запускається автоматично.
+
 
 ## Довідник команд скриптів
 
@@ -425,21 +429,7 @@ kubectl get subnet vm-net-01 -o jsonpath='Private: {.spec.private} Ready: {.stat
 | `k8s-02` | `prepare`, `inventory`, `join` | Підготовка, інвентаризація та приєднання worker 1 |
 | `k8s-03` | `prepare`, `inventory`, `join` | Підготовка, інвентаризація та приєднання worker 2 |
 
-## Команди мережевого розширення
 
-Виконуйте їх на `k8s-01` від користувача `tron`, окремо на кожному етапі:
-
-```bash
-./04-kube-ovn-networking.sh preflight
-./04-kube-ovn-networking.sh multus
-./04-kube-ovn-networking.sh kube-ovn
-./04-kube-ovn-networking.sh vm-net-01
-./04-kube-ovn-networking.sh verify
-./04-kube-ovn-networking.sh test-pods   # необов’язковий smoke test
-./04-kube-ovn-networking.sh cleanup-test-pods
-```
-
-`test-pods` створює два тимчасові smoke-test Pods із додатковим інтерфейсом `net1`; `cleanup-test-pods` видаляє тільки ці Pods і не видаляє VPC, Subnet або NAD. На контрольну дату 30.12.2026 видалення тестових Pods ще не підтверджено.
 
 ## Перевірка цілісності
 
