@@ -13,8 +13,8 @@ The current sandbox is implemented as three clean Ubuntu Server virtual machines
 ## Documentation
 
 - [Ukrainian README](README_UK.md)
-- [Installation and Operations Runbook (DOCX)](docs/runbook/Klever_Kubernetes_KubeVirt_Portworx_Headlamp_Runbook_UK_v1.10.docx)
-- [Installation and Operations Runbook (PDF)](docs/runbook/Klever_Kubernetes_KubeVirt_Portworx_Headlamp_Runbook_UK_v1.10.pdf)
+- [English Runbook v1.10 (DOCX)](docs/runbook/Klever_Kubernetes_KubeVirt_Portworx_Headlamp_Runbook_EN_v1.10.docx)
+- [Ukrainian Runbook v1.10 (DOCX)](docs/runbook/Klever_Kubernetes_KubeVirt_Portworx_Headlamp_Runbook_UK_v1.10.docx)
 - [Release notes v1.7](docs/RELEASE_NOTES_v1.7.md)
 - [Repository structure](README_GITHUB_STRUCTURE.md)
 - [GitHub sync guide (Ukrainian)](GITHUB_SYNC_UK.md)

@@ -12,11 +12,11 @@
 
 ## Документація
 
-- [README англійською](README.md)
-- [Покроковий Runbook (DOCX)](docs/runbook/Klever_Kubernetes_KubeVirt_Portworx_Headlamp_Runbook_UK_v1.10.docx)
-- [Покроковий Runbook (PDF)](docs/runbook/Klever_Kubernetes_KubeVirt_Portworx_Headlamp_Runbook_UK_v1.10.pdf)
-- [Нотатки релізу v1.7](docs/RELEASE_NOTES_v1.7.md)
-- [Структура репозиторію](README_GITHUB_STRUCTURE.md)
+- [English README](README.md)
+- [Англійський Runbook v1.10 (DOCX)](docs/runbook/Klever_Kubernetes_KubeVirt_Portworx_Headlamp_Runbook_EN_v1.10.docx)
+- [Український Runbook v1.10 (DOCX)](docs/runbook/Klever_Kubernetes_KubeVirt_Portworx_Headlamp_Runbook_UK_v1.10.docx)
+- [Release Notes v1.7](docs/RELEASE_NOTES_v1.7.md)
+- [Структура GitHub-репозиторію](README_GITHUB_STRUCTURE.md)
 - [Інструкція синхронізації з GitHub](GITHUB_SYNC_UK.md)
 
 ## Огляд
