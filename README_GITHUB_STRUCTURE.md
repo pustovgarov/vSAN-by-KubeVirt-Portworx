@@ -13,8 +13,8 @@
 │   ├── images/
 │   │   └── headlamp-vm-net-01.png
 │   └── runbook/
-│       ├── Klever_Kubernetes_KubeVirt_Portworx_Headlamp_Runbook_UK_v1.10.docx
-│       └── Klever_Kubernetes_KubeVirt_Portworx_Headlamp_Runbook_UK_v1.10.pdf
+│       ├── Klever_Kubernetes_KubeVirt_Portworx_Headlamp_Runbook_EN.docx
+│       └── Klever_Kubernetes_KubeVirt_Portworx_Headlamp_Runbook_UK.docx
 └── klever-k8s-redeploy/
     ├── 01-k8s-01-control-plane.sh
     ├── 02-k8s-02-worker.sh

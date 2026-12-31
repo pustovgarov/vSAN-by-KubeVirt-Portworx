@@ -2,19 +2,19 @@
 
 **Пакет скриптів: v1.7 (2026-12-30).**
 
-Набір скриптів підготовлений на основі `Klever_Kubernetes_KubeVirt_Portworx_Headlamp_Runbook_UK_v1.10.docx` та підтверджених результатів лабораторії.
+Набір скриптів підготовлений на основі `docs/runbook/Klever_Kubernetes_KubeVirt_Portworx_Headlamp_Runbook_UK.docx` та підтверджених результатів лабораторії.
 
 ## 1. Що входить
 
-Версія комплекту: **v1.7** (30.12.2026). У v1.7 збережено базові скрипти v1.6 і додано окреме поетапне розгортання Multus + Kube-OVN secondary networking з OVS/Geneve та першу ізольовану VM-мережу.
+Комплект містить базові скрипти розгортання платформи та окремий поетапний мережевий сценарій Multus + Kube-OVN з OVS/Geneve і приватною VM-мережею.
 
 - `01-k8s-01-control-plane.sh` — підготовка Control Plane, `kubeadm init`, Calico, Portworx (автоматичне виявлення дисків), KubeVirt, CDI, Headlamp.
 - `02-k8s-02-worker.sh` — підготовка другого вузла, read-only інвентаризація дисків, `kubeadm join`.
 - `03-k8s-03-worker.sh` — підготовка третього вузла, read-only інвентаризація дисків, `kubeadm join`.
-- `04-kube-ovn-networking.sh` — окремі команди `preflight`, `multus`, `kube-ovn`, `vm-net-01`, `verify`, `test-pods` та `cleanup-test-pods`; не є частиною початкового bootstrap.
+- `04-kube-ovn-networking.sh` — сьомий етап основної послідовності: Multus, Kube-OVN, OVS/Geneve та приватна VM-мережа.
 - `lib/klever-common.sh` — спільні перевірки й однакова підготовка ОС на всіх трьох вузлах.
-- `templates/portworx-spec-central-template.yaml` — раніше збережений і модифікований StorageCluster YAML із Portworx Central; використовується як шаблон, а не застосовується напряму.
-- `templates/portworx-operator-26.5.1.yaml` — Operator manifest із попереднього Central bundle.
+- `templates/portworx-spec-central-template.yaml` — підготовлений StorageCluster YAML на основі конфігурації Portworx Central; використовується як шаблон, а не застосовується напряму.
+- `templates/portworx-operator-26.5.1.yaml` — Operator manifest для Portworx Central bundle.
 - `templates/kube-ovn-values.yaml` — зафіксовані overrides для Kube-OVN Chart v2 `v1.16.15` у режимі secondary CNI.
 - `templates/vm-net-01.yaml` — VPC, приватна Subnet і NAD першої VM-мережі `10.20.10.0/24`.
 - `templates/vm-net-test-pods.yaml` — необов’язкові тимчасові Pods для міжвузлового smoke test; видаляються окремою командою.
@@ -59,7 +59,7 @@ ip route
 
 ## 3. Особливе правило дисків — VMware може змінити порядок NVMe
 
-**Не використовуйте старі `/dev/nvme0n1`, `/dev/nvme0n2`, `/dev/nvme0n3` як постійну відповідність.** У попередньому розгортанні номер системного диска був різним на різних вузлах, а для одного вузла by-path та `lsblk` не збігалися.
+**Не використовуйте `/dev/nvme0nX` як постійні ідентифікатори дисків.** Нумерація NVMe може відрізнятися між вузлами та після перезавантаження; для StorageCluster застосовуються стабільні EUI-шляхи `/dev/disk/by-id/`.
 
 Порядок безпечного підключення дисків:
 
@@ -216,11 +216,11 @@ kubectl get tigerastatus
 
 Усі три вузли мають перейти в Ready; Calico status має бути Available, not Degraded.
 
-Скрипт v1.2 застосовує обидва Calico manifests (`v3_projectcalico_org.yaml` і `tigera-operator.yaml`) через Server-Side Apply, оскільки великий CRD `installations.operator.tigera.io` перевищує ліміт розміру анотації client-side apply. Після створення `Installation/default` скрипт чекає на її умову `Ready`, а вже потім перевіряє Calico DaemonSet, controller, Typha, CoreDNS та готовність усіх вузлів. Це усуває передчасну перевірку namespace `calico-system`, який створює Operator асинхронно.
+Calico manifests (`v3_projectcalico_org.yaml` і `tigera-operator.yaml`) застосовуються через Server-Side Apply. Після створення `Installation/default` скрипт очікує умову `Ready`, а потім перевіряє Calico DaemonSet, controller, Typha, CoreDNS і готовність усіх вузлів.
 
-### Етап E — Portworx Enterprise 3.7.2 (автоматичне виявлення дисків у v1.5)
+### Етап E — Portworx Enterprise 3.7.2 (автоматичне виявлення дисків)
 
-У v1.5 крок E не вимагає CSV, ручного введення EUI або ручного редагування StorageCluster YAML. Пакет містить збережений Portworx Central 3.7.2 template та Operator manifest 26.5.1. Під час `portworx-plan` скрипт створює тимчасовий namespace і по одному scanner Pod на кожному вузлі; Pod-и запускають read-only перевірки host NVMe через змонтовані read-only `/`, `/dev`, `/proc` та `/sys`. Scanner контейнер має `privileged: true`, оскільки runtime default security profile блокує частину read-only ioctl під час `wipefs --no-act` на host block devices. Privileged доступ обмежений короткоживучим Pod без hostPID, hostNetwork і ServiceAccount token; усі host mounts залишаються read-only, а scanner виконує лише команди читання. Після завершення всі тимчасові Kubernetes-об'єкти видаляються.
+Крок E не вимагає CSV, ручного введення EUI або ручного редагування StorageCluster YAML. Використовуються Portworx Central 3.7.2 template та Operator manifest 26.5.1. Під час `portworx-plan` скрипт створює тимчасовий namespace і по одному scanner Pod на кожному вузлі; Pod-и запускають read-only перевірки host NVMe через змонтовані read-only `/`, `/dev`, `/proc` та `/sys`. Scanner контейнер має `privileged: true`, оскільки runtime default security profile блокує частину read-only ioctl під час `wipefs --no-act` на host block devices. Privileged доступ обмежений короткоживучим Pod без hostPID, hostNetwork і ServiceAccount token; усі host mounts залишаються read-only, а scanner виконує лише команди читання. Після завершення всі тимчасові Kubernetes-об'єкти видаляються.
 
 **Правило автоматичного вибору для цього VMware стенду:**
 
@@ -340,7 +340,7 @@ kubectl logs deployment/headlamp-basic-proxy -n headlamp -c nginx --tail=50
 
 **Модель доступу та безпека:** Nginx перевіряє логін/пароль, а Headlamp використовує ServiceAccount Pod із `cluster-admin`. Тому кожен, хто має Basic Auth credentials, фактично отримує адміністративні права в усьому кластері. Це спрощена модель для довіреної лабораторної мережі, не персональна автентифікація Kubernetes і не production-рішення. NodePort обмежений management subnet, але HTTP Basic Auth не шифрує credentials під час передавання; не маршрутизуйте цей endpoint через недовірені мережі й не публікуйте його в Інтернет. Для доступу поза ізольованою LAN спочатку додайте HTTPS.
 
-### Етап I — Multus і Kube-OVN secondary networking (v1.7)
+### Етап 7 — Multus, Kube-OVN та OVS
 
 Виконуйте лише після того, як Kubernetes, Calico та три вузли `Ready`. Усі команди нижче виконуються на `k8s-01` від звичайного користувача `tron` (не через `sudo`):
 
@@ -373,7 +373,7 @@ sudo cp -a /etc/cni/net.d/. /var/backups/cni-before-multus-YYYYMMDD/
 ./04-kube-ovn-networking.sh test-pods
 ```
 
-Після створення перевірте адреси `net1` через `network-status` і виконайте ping в обох напрямках. У контрольній точці 30.12.2026 отримано `10.20.10.13` та `10.20.10.12`; ping пройшов 5/5 без втрат. Видалення цих Pods після тесту в контрольній точці ще не підтверджене. Перед наступним етапом перевірте `kubectl get pods -n default | grep vm-net-test` і, якщо Pods залишилися, виконайте `./04-kube-ovn-networking.sh cleanup-test-pods`.
+Після створення перевірте адреси `net1` через `network-status` і виконайте ping в обох напрямках. Після перевірки зв’язку видаліть тестові Pods командою `cleanup-test-pods`; VPC, Subnet і NAD залишаються.
 
 Після перевірки зв’язку видаліть лише тестові Pods (VPC, Subnet і NAD залишаються):
 
@@ -381,18 +381,16 @@ sudo cp -a /etc/cni/net.d/. /var/backups/cni-before-multus-YYYYMMDD/
 ./04-kube-ovn-networking.sh cleanup-test-pods
 ```
 
-У контрольній точці 30.12.2026 два Pods на різних вузлах отримали `net1` адреси `10.20.10.13` та `10.20.10.12`; ping в обох напрямках пройшов 5/5 без втрат. Видалення цих тимчасових Pods після тесту в контрольній точці ще не підтверджене; перевірте їх відсутність перед наступним етапом.
 
-У Headlamp KubeVirt Plugin NAD `vm-net-01` відображається у формі створення VM з типом `Network Attachment` і binding `Bridge`. Це підтверджує видимість NAD у GUI, але не означає, що VM уже створена або запущена. Поточна VM із мережею `vm-net-01` ще не створювалася.
 
-## 6. Що навмисно не автоматизовано
+У Headlamp KubeVirt Plugin мережа `vm-net-01` доступна у формі створення VM як `Network Attachment` із binding `Bridge`.
 
-- Netplan: реальні Linux NIC і їх MAC-адреси на нових VM мають бути зіставлені з VMware VMnet вручну; повного map у runbook немає.
-- Portworx selection тепер автоматизовано live read-only scan. Скрипт не запускає `wipefs -a`, `mkfs`, `pvcreate`; provisioning можливий тільки після двох явних підтверджень.
-- KubeVirt Manager 1.5.4: він був у runbook як додатковий GUI, але основний workflow — Headlamp. У цьому наборі він не встановлюється автоматично.
-- Основні скрипти `01`–`03` не встановлюють Multus/Kube-OVN автоматично. За потреби мережеве розширення запускається окремо через `04-kube-ovn-networking.sh`. На дату 30.12.2026 підтверджено одну приватну мережу `vm-net-01`; інші VM-мережі, VLAN trunk, четвертий NIC, OpenWrt routing і Internet NAT ще не реалізовані.
-- KubeVirt Metrics endpoint: залишено окремим наступним етапом.
-- Windows Server 2025 VM та ISO/PVC: створюються після готовності Portworx, KubeVirt і CDI. Не переносимо старі etcd objects; VM створюється заново через Headlamp.
+## 6. Межі автоматизації
+
+- Netplan налаштовується вручну: скрипти перевіряють наявність очікуваних bond-інтерфейсів, адрес і маршруту.
+- Portworx виконує live read-only scan дисків на всіх трьох вузлах; застосування StorageCluster потребує двох явних підтверджень.
+- Headlamp є основним GUI. KubeVirt Manager — необов’язковий додатковий інтерфейс і не встановлюється базовими скриптами.
+- Етап 7 розгортає Multus, Kube-OVN та керований ним OVS, створює `vm-net-01` і не змінює Netplan або наявні bond-інтерфейси.
 
 ## 7. Перевірки після розгортання
 
@@ -419,15 +417,15 @@ kubectl get network-attachment-definitions -n default
 - `init` призначений для чистого `k8s-01` і відмовиться працювати, якщо знайде попередній `/etc/kubernetes/admin.conf` або etcd member data.
 - `join` відмовиться повторно приєднувати вузол, якщо `/etc/kubernetes/kubelet.conf` вже існує.
 - Не запускайте `kubeadm reset` як спосіб виправити помилку без окремого плану.
-- Не використовуйте старі `/dev/nvme0nX` з попередньої інсталяції як готову карту.
+- Не використовуйте `/dev/nvme0nX` як готову карту дисків; орієнтуйтеся на результати live discovery та EUI-шляхи `/dev/disk/by-id/`.
 - Portworx StorageClass з runbook використовували `reclaimPolicy: Delete`; видалення PVC може видалити Portworx volume.
 - Зберігайте Portworx Central ZIP оригіналом; редагуйте тільки копію `portworx-spec.yaml`.
 - Не видаляйте `/opt/klever-lab/headlamp-auth/.htpasswd` і Secret `headlamp-basic-auth`, якщо хочете зберегти поточний логін/пароль. Для штатної ротації використовуйте `headlamp-password`, а не редагуйте Secret вручну.
 - Не створюйте окремий NodePort для Headlamp напряму: зовнішнім сервісом має залишатися тільки `headlamp-basic-proxy` на `30080`.
 
-## 9. Команди скриптів — коротко
+## 9. Швидкий довідник команд
 
-Мережеве розширення запускається окремо на `k8s-01` від користувача `tron`:
+Команди мережевого етапу 7 виконуються на `k8s-01` від користувача `tron`:
 
 | Команда | Призначення |
 |---|---|
@@ -448,64 +446,7 @@ kubectl get network-attachment-definitions -n default
 | k8s-03 | `sudo ./03-k8s-03-worker.sh prepare` | `sudo ./03-k8s-03-worker.sh inventory` | `sudo ./03-k8s-03-worker.sh join` |
 
 
-## Версія 1.1 — виправлення CRI у containerd
 
-У v1.0 `install_containerd()` зберігав наявний `/etc/containerd/config.toml`, але не перевіряв `disabled_plugins`. На чистому вузлі пакет `containerd.io` може залишити `disabled_plugins = ["cri"]`; у такому разі `crictl` повертає `unknown service runtime.v1.RuntimeService`, і kubeadm не зможе використовувати containerd.
+## Поточна структура пакета
 
-У v1.1 спільна бібліотека видаляє тільки запис `cri` з top-level `disabled_plugins`, зберігаючи інші disabled plugins, та перевіряє `crictl info` до встановлення Kubernetes-пакетів. Якщо CRI gRPC API недоступний, `prepare` зупиняється з діагностикою.
-
-Після застосування v1.1 на вузлі перевірте:
-
-```bash
-sudo grep -n '^disabled_plugins' /etc/containerd/config.toml || true
-sudo ctr plugins ls | grep -Ei 'cri|TYPE'
-sudo crictl info >/dev/null && echo 'CRI OK'
-```
-
-Очікується, що `cri` не входить до `disabled_plugins`, а `crictl info` завершується успішно.
-
-
-## Версія 1.2 — Calico Server-Side Apply та очікування готовності
-
-У v1.2 обидва великі Calico manifests застосовуються командою `kubectl apply --server-side --force-conflicts`, щоб уникнути помилки `metadata.annotations: Too long` під час client-side apply. Після застосування `Installation/default` скрипт чекає на `condition=Ready`, а потім на завершення rollout `calico-node`, `calico-kube-controllers`, `calico-typha`, CoreDNS та переходу всіх трьох Node у `Ready`. Це не дає скрипту передчасно завершитися, коли Tigera Operator ще створює namespace `calico-system` і його компоненти.
-
-У цій версії не змінювалися Kubernetes, containerd, Calico, Portworx, KubeVirt, CDI чи Headlamp версії; оновлено порядок застосування та перевірки етапу Calico.
-
-
-## Версія 1.3 — автоматизація етапу Portworx
-
-У v1.3 у пакет додано збережені Central manifests: StorageCluster spec template і Operator 26.5.1. Додано поточну per-node disk map з EUI, VMware NVMe slot/namespace ID, by-id/by-path та станом сигнатур. `portworx-plan` автоматично формує та перевіряє StorageCluster YAML з per-node дисками за стабільними EUI by-id шляхами. `portworx` без параметрів встановлює bundled Operator, чекає CRD, виконує server-side dry-run і вимагає два незалежні підтвердження перед застосуванням StorageCluster. Старі volatile `/dev/nvme0nX` шляхи зі збереженого candidate template не використовуються.
-
-
-## Версія 1.4 — автоматичний live NVMe discovery для Portworx
-
-У v1.4 видалено залежність від `storage-disk-map.current.csv` та ручного заповнення disk map. `portworx-plan` створює тимчасові scanner Pod-и на кожному вузлі з read-only host mounts; scanner визначає root disk із mountinfo хостового PID 1 і mount ancestry, перевіряє два додаткові NVMe як unpartitioned/unmounted/без filesystem та `wipefs` signatures, зіставляє EUI, а Data/Metadata призначає за підтвердженими в цьому VMware стенді NSID 2/3. Розміщення Pod на правильному вузлі перевіряється через Kubernetes Downward API `spec.nodeName`. `generate_portworx_spec.py` бере live discovery JSON і формує per-node YAML з `forceUseDisks=false`, `useAll=false`. Scanner namespace видаляється після збору результатів.
-
-За документацією Portworx, `useAll=true` використовує available unformatted/unpartitioned devices; `forceUseDisks=true` може використовувати диск з filesystem і може його очистити. Central також має checkbox для unmounted drives з partition/filesystem. Наш flow навмисно відмовляється від таких дисків і не встановлює `forceUseDisks`.
-
-
-### Зміни v1.5 (2026-12-26)
-
-- Виправлено live NVMe scanner: у v1.4 `wipefs --no-act` завершувався `Operation not permitted`, оскільки container RuntimeDefault seccomp/device policy блокували read-only probing host block device.
-- Тимчасовий scanner Pod тепер має `privileged: true` лише на час інвентаризації; `hostPID`, `hostNetwork` та ServiceAccount token вимкнені, host `/`, `/dev`, `/proc`, `/sys` mounts — read-only, root filesystem контейнера — read-only. Скрипт не викликає `wipefs -a`, `mkfs`, `pvcreate` або команд запису.
-- Покращено очікування scanner Pod: якщо контейнер завершується зі статусом `Failed`, скрипт одразу збирає diagnostics замість очікування повного timeout.
-- Саме provisioning залишається двічі підтверджуваним; scanner не змінює block devices і не застосовує StorageCluster.
-
-
-### Зміни v1.6 (2026-12-27)
-
-- Headlamp більше не публікується напряму через NodePort. Helm Service переведено на `ClusterIP`; зовнішній доступ надає лише Nginx Basic Auth proxy на NodePort `30080`.
-- `headlamp` тепер налаштовує `config.unsafeUseServiceAccountToken: true`, щоб після Basic Auth не вимагався окремий Kubernetes token. Headlamp використовує ServiceAccount свого Pod.
-- Додано інтерактивне створення bcrypt-користувача `vmadmin`, локальне зберігання хешу з root-only правами та Kubernetes Secret `headlamp-basic-auth`. Під час оновлення імпортується наявний `/home/tron/.headlamp-auth/.htpasswd`, якщо він є.
-- Додано Nginx Deployment/Service/ConfigMap; Nginx працює непривілейовано, без token і з read-only root filesystem. Усі тимчасові каталоги спрямовані до `/tmp`.
-- Додано команду `headlamp-password` для ротації пароля; NodePort доступ обмежується management subnet `10.0.0.0/24`.
-- README і Runbook оновлено з поясненням спільних `cluster-admin` прав та обмеження Basic Auth поверх HTTP.
-
-
-### Зміни v1.7 (2026-12-30)
-
-- Додано окремий `04-kube-ovn-networking.sh`; базові скрипти `01`–`03` не перетворювалися на монолітний bootstrap.
-- Додано Multus Thick Plugin v4.3.1, Kube-OVN v1.16.15 Chart v2, secondary CNI mode, OVS та Geneve через `bond-cluster`.
-- Додано шаблони `kube-ovn-values.yaml`, приватної `vm-net-01` і тимчасових тестових Pods.
-- Перевірено OVN Central 3/3, OVS `br-int` та Geneve peer interfaces на трьох вузлах; `vm-net-01` має `private=true`, `Ready=True`; міжвузловий ping пройшов 5/5 без втрат.
-- Headlamp показує NAD `vm-net-01` у формі створення VM; створення/запуск VM через цю мережу залишається наступним етапом.
+Етап 7 входить до основної послідовності розгортання та завершує налаштування мережевої підсистеми для віртуальних машин.

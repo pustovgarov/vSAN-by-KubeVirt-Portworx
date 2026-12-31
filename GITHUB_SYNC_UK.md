@@ -54,8 +54,6 @@ cp -a ../v1.7-update/. .
 rm -f 01-k8s-01-control-plane.sh 02-k8s-02-worker.sh 03-k8s-03-worker.sh SHA256SUMS
 rm -rf lib templates
 rm -f Klever_K8s_Redeploy_3_Nodes_v1.6.zip
-rm -f Klever_Kubernetes_KubeVirt_Portworx_Headlamp_Runbook_EN_v1.8.pdf
-rm -f Klever_Kubernetes_KubeVirt_Portworx_Headlamp_Runbook_UK_v1.8.pdf
 ```
 
 Переконайтеся, що виконувані біти скриптів встановлені (це особливо важливо після розпакування ZIP у Windows):
@@ -110,14 +108,33 @@ git push -u origin docs/short-description
 git tag --list v1.7
 ```
 
-Якщо `v1.7` ще не існує й саме цей checkpoint затверджено як реліз:
+Якщо тег `v1.7` ще не існує та реліз готовий до публікації:
 
 ```bash
-git tag -a v1.7 -m "Klever Lab checkpoint v1.7 — Multus, Kube-OVN and private VM network"
+git tag -a v1.7 -m "Klever Lab v1.7 — Multus, Kube-OVN and private VM network"
 git push origin v1.7
 ```
 
-Не створюйте тег повторно, якщо він уже існує. ZIP redeploy-пакета та Runbook DOCX/PDF доцільно прикріплювати до GitHub Release як release assets.
+Не створюйте тег повторно, якщо він уже існує. ZIP redeploy-пакета та актуальні Runbook DOCX доцільно прикріплювати до GitHub Release як release assets. PDF за потреби експортуйте з Word перед публікацією.
+
+## Актуальні Runbook-файли
+
+У репозиторії зберігаються два незалежні Word-документи з незмінними назвами файлів:
+
+- `docs/runbook/Klever_Kubernetes_KubeVirt_Portworx_Headlamp_Runbook_EN.docx`
+- `docs/runbook/Klever_Kubernetes_KubeVirt_Portworx_Headlamp_Runbook_UK.docx`
+
+Кожен кореневий README посилається лише на Runbook відповідною мовою. У назвах файлів і на титульних сторінках Runbook не використовується окремий номер редакції; фактичні версії програмних компонентів залишаються вказаними. PDF створюйте з Word за потреби; паралельні PDF-копії не підтримуються як основні файли репозиторію.
+
+Під час заміни попередніх версійованих файлів видаліть старі шляхи з Git і додайте нові документи:
+
+```bash
+git rm --ignore-unmatch docs/runbook/Klever_Kubernetes_KubeVirt_Portworx_Headlamp_Runbook_EN_v1.10.docx
+git rm --ignore-unmatch docs/runbook/Klever_Kubernetes_KubeVirt_Portworx_Headlamp_Runbook_UK_v1.10.docx
+git rm --ignore-unmatch docs/runbook/Klever_Kubernetes_KubeVirt_Portworx_Headlamp_Runbook_UK_v1.10.pdf
+git add docs/runbook/Klever_Kubernetes_KubeVirt_Portworx_Headlamp_Runbook_EN.docx
+git add docs/runbook/Klever_Kubernetes_KubeVirt_Portworx_Headlamp_Runbook_UK.docx
+```
 
 ## Ліцензія
 
