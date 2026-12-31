@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # k8s-01: host preparation, kubeadm init, Calico, Portworx, KubeVirt, CDI, Headlamp.
-# Redeploy package v1.6: Portworx live read-only disk discovery + Headlamp Basic Auth reverse proxy.
+# Core control-plane stages retained from v1.6; networking extension added in package v1.7.
 set -Eeuo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 NODE_NAME="k8s-01"

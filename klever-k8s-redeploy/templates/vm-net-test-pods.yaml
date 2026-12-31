@@ -1,0 +1,49 @@
+# Temporary cross-node Multus/Kube-OVN smoke test only.
+# Delete these Pods after the ping test with: 04-kube-ovn-networking.sh cleanup-test-pods
+apiVersion: v1
+kind: Pod
+metadata:
+  name: vm-net-test-01
+  namespace: default
+  annotations:
+    k8s.v1.cni.cncf.io/networks: default/vm-net-01
+spec:
+  nodeSelector:
+    kubernetes.io/hostname: k8s-01
+  tolerations:
+    - key: node-role.kubernetes.io/control-plane
+      operator: Exists
+      effect: NoSchedule
+  containers:
+    - name: test
+      image: busybox:1.36.1
+      command: ["/bin/sh", "-c", "sleep 3600000"]
+      resources:
+        requests:
+          cpu: 10m
+          memory: 16Mi
+        limits:
+          cpu: 100m
+          memory: 64Mi
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: vm-net-test-02
+  namespace: default
+  annotations:
+    k8s.v1.cni.cncf.io/networks: default/vm-net-01
+spec:
+  nodeSelector:
+    kubernetes.io/hostname: k8s-03
+  containers:
+    - name: test
+      image: busybox:1.36.1
+      command: ["/bin/sh", "-c", "sleep 3600000"]
+      resources:
+        requests:
+          cpu: 10m
+          memory: 16Mi
+        limits:
+          cpu: 100m
+          memory: 64Mi

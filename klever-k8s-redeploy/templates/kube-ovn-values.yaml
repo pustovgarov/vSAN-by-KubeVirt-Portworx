@@ -1,0 +1,48 @@
+# Klever Lab: Kube-OVN v1.16.15 (Helm Chart v2)
+# Calico remains the primary CNI; Kube-OVN is installed as a secondary CNI via Multus.
+global:
+  registry:
+    address: docker.io/kubeovn
+  images:
+    kubeovn:
+      repository: kube-ovn
+      tag: v1.16.15
+
+namespace: kube-system
+
+# Leave empty so Chart v2 resolves master nodes through the Kubernetes API
+# using masterNodesLabels during server-side Helm rendering/install.
+masterNodes: []
+masterNodesLabels:
+  kube-ovn/role: master
+
+networking:
+  stack: "IPv4"
+  pods:
+    subnetName: "ovn-default"
+    cidr:
+      v4: "10.16.0.0/16"
+    gateways:
+      v4: "10.16.0.1"
+  services:
+    cidr:
+      v4: "10.96.0.0/12"
+  join:
+    subnetName: "join"
+    cidr:
+      v4: "100.64.0.0/16"
+  networkType: geneve
+  tunnelType: geneve
+
+cni:
+  configPriority: "01"
+  installCNIPlugins: false
+  nonPrimaryCNI: true
+
+ovsOvn:
+  # Let the Kube-OVN OVS container manage loading the available host kernel module.
+  disableModulesManagement: false
+
+central:
+  hcp:
+    enabled: false
