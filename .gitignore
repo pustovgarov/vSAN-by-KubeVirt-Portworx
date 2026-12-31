@@ -1,0 +1,34 @@
+# Local Kubernetes credentials and secrets
+**/admin.conf
+**/kubeconfig
+**/*.kubeconfig
+**/.kube/
+**/*.htpasswd
+**/.env
+**/.env.*
+**/*secret*.yaml
+**/*secrets*.yaml
+
+# Locally downloaded charts and generated deployment output
+klever-k8s-redeploy/chart-src/
+klever-k8s-redeploy/artifacts/*
+!klever-k8s-redeploy/artifacts/.gitkeep
+**/*-rendered.yaml
+**/*-dryrun*.txt
+**/*.log
+
+# Local, node-specific data (keep templates)
+**/storage-disk-map.local.csv
+**/*-local-values.yaml
+
+# Editor / OS files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# Python cache
+**/__pycache__/
+*.py[cod]

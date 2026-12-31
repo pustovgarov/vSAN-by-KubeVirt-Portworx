@@ -6,15 +6,26 @@ The target operating model is conceptually comparable to the combination of **VM
 
 The current sandbox is implemented as three clean Ubuntu Server virtual machines hosted on **VMware Workstation**. Workstation is only the underlying environment used to run the lab nodes; it is not part of the target platform being built or evaluated. **The intended platform is not tied to VMware Workstation or to nested virtualization: the same Kubernetes + KubeVirt + Portworx architecture can, in principle, be deployed directly on compatible bare-metal servers.** A bare-metal deployment would require validating the server hardware, Linux drivers, network interfaces, storage devices, and adapting the host-preparation and disk-discovery steps to the actual hardware. The scripts in this repository currently target the documented three-node lab topology and should not be assumed to be a plug-and-play bare-metal installer. The platform's browser-based graphical management interface (GUI) is built on **Headlamp**, extended with the **KubeVirt plugin** for VM-oriented management.
 
-> **Toolkit release:** v1.6 (2026-12-27).
+> **Toolkit release:** v1.7 (2026-12-30).
 >
 > **Project scope:** This repository is designed for the documented Klever lab topology. It is not a generic Kubernetes installer and has not been presented as a production deployment framework. Review the configuration and the detailed runbook before using it in a different environment.
+
+## Documentation
+
+- [Ukrainian README](README_UK.md)
+- [English Runbook v1.10 (DOCX)](docs/runbook/Klever_Kubernetes_KubeVirt_Portworx_Headlamp_Runbook_EN_v1.10.docx)
+- [Ukrainian Runbook v1.10 (DOCX)](docs/runbook/Klever_Kubernetes_KubeVirt_Portworx_Headlamp_Runbook_UK_v1.10.docx)
+- [Release notes v1.7](docs/RELEASE_NOTES_v1.7.md)
+- [Repository structure](README_GITHUB_STRUCTURE.md)
+- [GitHub sync guide (Ukrainian)](GITHUB_SYNC_UK.md)
 
 ## Overview
 
 The goal of this lab is to give the team a practical sandbox for building and operating a virtualized platform using an open-source, Kubernetes-based stack. The sandbox currently runs on VMware Workstation for convenience and repeatability, but the platform architecture is intended to be portable to compatible physical servers; VMware is a hosting choice for this lab, not a required component of the solution. Kubernetes acts as the infrastructure control plane, and **KubeVirt** adds virtual machines as first-class Kubernetes workloads. This means that VMs can be created, started, stopped, inspected, and managed using Kubernetes resources and tooling rather than relying on a conventional hypervisor management stack alone. For day-to-day visual operations, **Headlamp is the platform GUI**. Its **KubeVirt plugin** adds VM-oriented views and workflows alongside Headlamp’s standard Kubernetes resource management, giving administrators a single browser-based interface for working with the cluster and its virtual machines.
 
 **Portworx Enterprise** provides the persistent storage layer. Instead of keeping VM disks tied to an individual hypervisor host, the lab uses distributed storage across the three nodes, with volume replication and storage services managed by Portworx. This gives virtual machines persistent disks backed by a resilient storage platform and lets the team explore how compute virtualization and shared storage work together.
+
+The networking layer is designed separately from compute and storage. **Calico** remains the primary Kubernetes CNI; **Multus** provides additional network attachments, while **Kube-OVN** supplies isolated logical networks for workloads and future VM interfaces using **OVN** and **Open vSwitch (OVS)**. Geneve overlay traffic uses `bond-cluster` as its transport network.
 
 At a conceptual level, the result is similar to the combination of **VMware vSphere and vSAN**: one layer runs and manages virtual machines, while another supplies shared, resilient storage for their disks. It is important to be precise, however: this project is **not** a feature-for-feature replacement for VMware, nor does it reproduce the same architecture or management experience. It is a hands-on way to evaluate an alternative built from Kubernetes, KubeVirt, and Portworx, and to understand the operational model behind it.
 
@@ -44,6 +55,14 @@ The scripts are intentionally **not** a single unattended bootstrap. Network con
 
 The VMware adapters are attached to separate VMnet networks. The scripts validate the expected Linux bond interfaces and addresses, but **do not create or modify Netplan configuration**. Map VMware virtual adapters to Linux NICs by MAC address and configure Netplan manually on each VM.
 
+### VM networks — checkpoint 30 December 2026
+
+Multus Thick `v4.3.1` and Kube-OVN `v1.16.15` are installed as the secondary-network layer. Calico remains the primary CNI for Pod CIDR `172.20.0.0/16`. Kube-OVN manages OVS inside its node Pods; OVS `3.5.5` and the `br-int` integration bridge are present on all three nodes. Geneve uses `bond-cluster` (`10.1.0.11–13`) for inter-node transport, while the three-replica OVN Central control plane communicates over management addresses `10.0.0.11–13`.
+
+The first VM network is `vpc-vm-net-01` with Subnet `vm-net-01` (`10.20.10.0/24`, gateway `10.20.10.1`, `private: true`, `natOutgoing: false`) and NetworkAttachmentDefinition `default/vm-net-01`. Addresses `10.20.10.1–10.20.10.10` are excluded from dynamic allocation. Two temporary test Pods on `k8s-01` and `k8s-03` received secondary `net1` addresses `10.20.10.13` and `10.20.10.12`; ICMP connectivity succeeded in both directions (5/5 packets, no loss). Cleanup of these Pods has not been confirmed at this checkpoint. Before repeating the test or moving to the next stage, check `kubectl get pods -n default | grep vm-net-test`; if they remain, run `./04-kube-ovn-networking.sh cleanup-test-pods` from `klever-k8s-redeploy/`. Keep the VPC, Subnet, and NAD.
+
+The Headlamp KubeVirt plugin lists `vm-net-01` in the VM creation form as a Network Attachment with Bridge binding. This confirms that the NAD is visible in the GUI; it does **not** confirm that a VM using this network has been created or boot-tested. Additional VM subnets, VLAN trunking, an external OVS uplink, OpenWrt routing/NAT, and guest Internet access are not implemented yet.
+
 ### Virtual machine and disk layout
 
 The documented lab baseline uses Ubuntu Server 24.04.5 LTS (amd64), with nested virtualization enabled. Each VM has three NVMe virtual disks:
@@ -72,6 +91,9 @@ The package targets the following versions:
 | Helm | 3.22.2 |
 | Headlamp | 0.46.0 |
 | Headlamp KubeVirt plugin | 0.3.1 |
+| Multus CNI (Thick) | 4.3.1 |
+| Kube-OVN | 1.16.15 (Helm Chart v2) |
+| Open vSwitch (inside Kube-OVN Pod) | 3.5.5 |
 
 Versions are pinned in the scripts and manifests shipped with this package. Review them before adapting the toolkit to another Kubernetes release.
 
@@ -82,15 +104,25 @@ klever-k8s-redeploy/
 ├── 01-k8s-01-control-plane.sh
 ├── 02-k8s-02-worker.sh
 ├── 03-k8s-03-worker.sh
+├── 04-kube-ovn-networking.sh
+├── README_UK.md
 ├── SHA256SUMS
+├── artifacts/
+│   └── .gitkeep
+├── docs/
+│   └── images/
+│       └── headlamp-vm-net-01.png
 ├── lib/
 │   ├── klever-common.sh
 │   ├── scan_portworx_node.py
 │   └── generate_portworx_spec.py
 └── templates/
+    ├── kube-ovn-values.yaml
     ├── portworx-disk-scan-pod.yaml
     ├── portworx-spec-central-template.yaml
-    └── portworx-operator-26.5.1.yaml
+    ├── portworx-operator-26.5.1.yaml
+    ├── vm-net-01.yaml
+    └── vm-net-test-pods.yaml
 ```
 
 Keep the directory structure intact. The scripts source the shared library and use the manifests and helper programs from the relative `lib/` and `templates/` directories.
@@ -114,6 +146,8 @@ It does not run `apt full-upgrade`, reboot the VM, or automatically generate Net
 ### Kubernetes and platform deployment
 
 The control-plane script runs the cluster stages explicitly: Kubernetes initialization, Calico installation, Portworx planning and installation, KubeVirt, CDI, and Headlamp. The worker scripts prepare the two worker nodes and join them to the cluster.
+
+The networking extension is separate in `04-kube-ovn-networking.sh`: `preflight`, `multus`, `kube-ovn`, `vm-net-01`, `verify`, `test-pods`, and `cleanup-test-pods`. It does not modify Netplan or existing bond interfaces and is not launched as part of the initial bootstrap.
 
 ### Portworx disk discovery and provisioning safeguards
 
@@ -298,6 +332,10 @@ kubectl get storageclass
 kubectl get kubevirt kubevirt -n kubevirt
 kubectl get cdi cdi -n cdi
 kubectl get deployments,services -n headlamp -o wide
+kubectl get daemonsets,deployments -n kube-system | grep -E 'kube-multus|kube-ovn|ovn-central|ovs-ovn'
+kubectl get vpcs
+kubectl get subnets
+kubectl get network-attachment-definitions -n default
 ```
 
 For Portworx health, execute `pxctl status` inside a running `px-cluster` Pod and verify that all expected storage nodes and pools are online. For the built-in KVDB, check `pxctl service kvdb members` and verify that all three members report `HEALTHY=true` during normal operation.
@@ -344,6 +382,21 @@ kubectl uncordon k8s-01 k8s-02 k8s-03
 
 Do not use this full-cluster shutdown procedure for individual-node maintenance. A single-node maintenance operation requires a separate Portworx-aware plan.
 
+## Verify the VM networking stage
+
+```bash
+kubectl get nodes -o wide
+kubectl get pods -n kube-system -o wide | grep -E 'kube-multus|kube-ovn|ovn-central|ovs-ovn'
+kubectl get vpcs
+kubectl get subnets
+kubectl get network-attachment-definitions -n default
+kubectl get subnet vm-net-01 -o jsonpath='Private: {.spec.private} Ready: {.status.conditions[?(@.type=="Ready")].status}\n'
+```
+
+Expected `vm-net-01`: `10.20.10.0/24`, gateway `10.20.10.1`, `private=true`, `natOutgoing=false`, `Ready=True`. Each node's OVS `br-int` should have Geneve ports to the other two nodes, and `ovn-encap-ip` should match its `bond-cluster` IP.
+
+**Smoke-test cleanup:** the two temporary Pods have not yet been confirmed deleted. Check before the next stage; keep the VPC, Subnet, and NAD.
+
 ## Operational and safety notes
 
 - Keep the original Portworx Central bundle and generated manifests for reference. Review generated StorageCluster YAML before applying it.
@@ -354,7 +407,7 @@ Do not use this full-cluster shutdown procedure for individual-node maintenance.
 - A Portworx PVC StorageClass may use `reclaimPolicy: Delete`; deleting a PVC can delete the associated Portworx volume. Check the StorageClass and volume lifecycle before deleting claims.
 - The Prometheus deployment in this lab may use `emptyDir` for its time-series data. Recreating that Pod or deleting its `emptyDir` removes the local metrics history. Use persistent storage if retaining monitoring history is required.
 - Preserve the local Headlamp bcrypt file and Kubernetes Secret if you want to keep the current `vmadmin` credentials. Use the `headlamp-password` command for password rotation.
-- The scripts do not automatically configure Netplan, install Multus, create application VMs, or create Windows Server guests. Those are separate lab configuration stages.
+- Core scripts `01`–`03` do not configure Netplan or create guest VMs. Multus/Kube-OVN are available as a separate optional networking stage through `04-kube-ovn-networking.sh`; it is not run automatically.
 
 ## Script command reference
 
@@ -374,11 +427,28 @@ Do not use this full-cluster shutdown procedure for individual-node maintenance.
 | `k8s-02` | `prepare`, `inventory`, `join` | Prepare, inspect, and join worker 1 |
 | `k8s-03` | `prepare`, `inventory`, `join` | Prepare, inspect, and join worker 2 |
 
-## Integrity check
+## Networking extension commands
 
-The package includes `SHA256SUMS`. From the repository directory, verify the files with:
+Run on `k8s-01` as user `tron`, one stage at a time:
 
 ```bash
+./04-kube-ovn-networking.sh preflight
+./04-kube-ovn-networking.sh multus
+./04-kube-ovn-networking.sh kube-ovn
+./04-kube-ovn-networking.sh vm-net-01
+./04-kube-ovn-networking.sh verify
+./04-kube-ovn-networking.sh test-pods   # optional smoke test
+./04-kube-ovn-networking.sh cleanup-test-pods
+```
+
+`test-pods` creates two temporary smoke-test Pods with the secondary `net1` interface. `cleanup-test-pods` deletes only those Pods and leaves the VPC, Subnet, and NAD in place. As of the 30 Dec 2026 checkpoint, deletion of the temporary Pods has not yet been confirmed.
+
+## Integrity check
+
+The package includes `SHA256SUMS`. From the package directory, verify the files with:
+
+```bash
+cd klever-k8s-redeploy
 sha256sum -c SHA256SUMS
 ```
 
